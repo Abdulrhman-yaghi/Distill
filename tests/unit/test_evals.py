@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from distill import checks, config, evals, notify, store, tasks
 from distill.cli import app
+from distill.cli.evals import show
 from distill.evals import Scores
 
 R = config.Ready()  # match 0.50, format 0.98, runs_ok_delta 0.05
@@ -707,6 +708,35 @@ def test_eval_cli_prints_captured_text_literally(env, monkeypatch):
     r = CliRunner().invoke(app, ["eval", "commit-message"])
     assert r.exit_code == 0, r.output
     assert "Fix [/bold] and [red]x[/red]" in r.output
+
+
+@pytest.mark.parametrize("scores_only", [False, True])
+@pytest.mark.parametrize(
+    ("big", "small"),
+    [("cloud[beta]", "local[small]"), ("cloud[/bold]", "local[/bold]")],  # a style tag, an unmatched close
+)
+def test_show_prints_model_names_literally(capsys, big, small, scores_only):
+    e = {
+        "match_score": 0.8,
+        "base_match": 0.5,
+        "match_diff_low": None,
+        "match_diff_high": None,
+        "format_valid": 1,
+        "teacher_format": 1,
+        "median_generation_ms": None,
+        "runs_ok": 0.9,
+        "teacher_runs_ok": 1,
+        "n_holdout": 10,
+        "passed": True,
+        "reasons": "[]",
+        "samples_json": json.dumps([{"prompt": "p", "teacher": "Fix a", "student": "Fix b"}]),
+    }
+    show(e, big, small, scores_only=scores_only)
+    text = capsys.readouterr().out
+    assert f"match ({small}, trained)" in text and f"match ({small}, untrained)" in text
+    assert f"100% ({big} 100%)" in text and f"90% ({big} 100%)" in text
+    assert "READY" in text
+    assert ("example 1" in text) is not scores_only
 
 
 def test_scheduled_run_tests_leftover_runs_and_survives_errors(env, monkeypatch):
