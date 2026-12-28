@@ -161,6 +161,20 @@ def test_chat_null_stream_keeps_text():
     assert "tool_calls" not in msg["message"]
 
 
+@pytest.mark.parametrize(("finish", "expected"), [("stop", "stop"), (None, "incomplete")])
+def test_chat_null_delta_keeps_reply(finish, expected):
+    evs = [
+        {"choices": [{"index": 0, "delta": {"content": "Hi"}}]},
+        {"choices": [{"index": 0, "delta": None, "finish_reason": finish}]},
+        {"choices": [], "usage": {"total_tokens": 3}},
+    ]
+    reply = sse.assemble(evs)
+    choice = reply["choices"][0]
+    assert choice["message"]["content"] == "Hi"
+    assert choice["finish_reason"] == expected
+    assert reply["usage"] == {"total_tokens": 3}
+
+
 def test_chat_null_between_tool_call_fragments():
     evs = [
         {
